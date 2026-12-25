@@ -1,0 +1,349 @@
+// No Cap Chef — designed by Tunu, coded with AI help.
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+/* ---------- Built-in demo: potato fry (Home Cooking Show) ---------- */
+// Paste the potato fry video's ID here, e.g. for https://youtu.be/AbC123 use "AbC123".
+const DEMO_VIDEO_ID = "";
+const DEMO = {
+  title: "Potato fry with garlic spice powder", minutes: 25, videoId: DEMO_VIDEO_ID,
+  prep: ["Peel and cut 3 potatoes into small, even cubes", "Keep the cubes in a bowl of water so they don't turn dark"],
+  ingredients: [
+    ["Garlic spice powder", "Coriander seeds", "2 tbsp"], ["Garlic spice powder", "Cumin seeds", "1 tbsp"], ["Garlic spice powder", "Garlic", "6 cloves"],
+    ["Garlic spice powder", "Red chilli powder", "1 tbsp"], ["Garlic spice powder", "Salt", "1 tsp"], ["Garlic spice powder", "Curry leaves", "a few"],
+    ["Potato fry", "Potatoes", "3"], ["Potato fry", "Oil", "1 tbsp"], ["Potato fry", "Chana dal", "1 tbsp"], ["Potato fry", "Urad dal", "1 tsp"],
+    ["Potato fry", "Mustard seeds", "½ tsp"], ["Potato fry", "Cumin seeds", "½ tsp"], ["Potato fry", "Dry red chillies", "3"], ["Potato fry", "Curry leaves", "a few"],
+    ["Potato fry", "Hing", "½ tsp"], ["Potato fry", "Turmeric powder", "½ tsp"], ["Potato fry", "Salt", "½ tsp"], ["Potato fry", "Water", "2–3 tsp"],
+  ].map(([group, name, amount]) => ({ group, name, amount })),
+  flags: [
+    { item: "Urad dal", value: "1 tsp", why: "The video only says \"Dal\" at 1:26. The description says urad dal, 1 tsp.", at: 86 },
+    { item: "Water", value: "2–3 tsp only", why: "The description just says \"Water\". At 2:15 the video says 2–3 tsp, or the potatoes go mushy.", at: 135 },
+    { item: "Potatoes", value: "3", why: "The video says \"a few\". The description says 3.", at: 17 },
+    { item: "Curry leaves", value: "a few", why: "No amount in the video or the description.", at: 63 },
+  ],
+  steps: [
+    { title: "Grind coriander, cumin and garlic", detail: "Put them in the mixer jar and grind once.", start: 42, end: 59, ingredients: [["Coriander seeds", "2 tbsp"], ["Cumin seeds", "1 tbsp"], ["Garlic", "6 cloves"]], look: { text: "Roughly ground, still a little coarse", at: 56 } },
+    { title: "Add chilli, salt, curry leaves. Grind fine.", detail: "Grind to a fine powder and keep it aside.", start: 59, end: 86, ingredients: [["Red chilli powder", "1 tbsp"], ["Salt", "1 tsp"], ["Curry leaves", "a few"]], look: { text: "Fine, red-brown powder", at: 74 } },
+    { title: "Heat oil, add dals and seeds", detail: "Use a wide kadai on medium heat.", start: 86, end: 99, ingredients: [["Oil", "1 tbsp"], ["Chana dal", "1 tbsp"], ["Urad dal", "1 tsp"], ["Mustard seeds", "½ tsp"], ["Cumin seeds", "½ tsp"]], warning: { title: "Wait till the mustard seeds splutter", text: "Then go to the next step." }, look: { text: "Seeds popping, dals turning light gold", at: 95 } },
+    { title: "Add red chillies, curry leaves and hing", detail: "Mix for a few seconds.", start: 99, end: 120, ingredients: [["Dry red chillies", "3"], ["Curry leaves", "a few"], ["Hing", "½ tsp"]], look: { text: "Leaves crackle and turn glossy", at: 115 } },
+    { title: "Add the potatoes, turmeric and salt", detail: "Drain the soaking water first. Mix well.", start: 120, end: 135, ingredients: [["Potato cubes", "3 potatoes"], ["Turmeric powder", "½ tsp"], ["Salt", "½ tsp"]], look: { text: "Cubes evenly yellow", at: 130 } },
+    { title: "Add a little water and the spice powder", detail: "Mix so every piece is coated.", start: 135, end: 157, ingredients: [["Water", "2–3 tsp"], ["Garlic spice powder", "all of it"]], warning: { title: "2–3 tsp water only", text: "More water makes the potatoes mushy. This is not the soaking water." }, look: { text: "Lightly moist, no water pooling in the pan", at: 152 } },
+    { title: "Cover and cook", detail: "Keep the flame on medium-low.", start: 157, end: 168, ingredients: [], timer: 600, look: { text: "Lid on, gentle heat", at: 160 } },
+    { title: "Check and serve", detail: "If they're not soft yet, cook 2–3 minutes more without the lid.", start: 168, end: 184, ingredients: [], look: { text: "Soft, coated in masala, holding their shape", at: 170 } },
+  ].map((s) => ({ ...s, ingredients: s.ingredients.map(([name, amount]) => ({ name, amount })), warning: s.warning || null, timer: s.timer || null })),
+};
+
+/* ---------- state ---------- */
+let R = null, screen = "import", step = 0, paused = false, started = 0;
+let tEnd = 0, tLeft = 0, tRun = false, tTotal = 0, tStep = -1, tInt = null, audio = null;
+
+const show = (s) => {
+  screen = s;
+  document.querySelectorAll(".screen").forEach((e) => e.classList.toggle("on", e.id === "s-" + s));
+  scrollTo(0, 0);
+  if (s === "cook") renderStep(); else ytPause();
+  tick();
+};
+
+const ytId = (u) => {
+  try {
+    const x = new URL(u.trim());
+    if (/youtu\.be$/.test(x.hostname)) return x.pathname.slice(1).split("/")[0];
+    if (x.searchParams.get("v")) return x.searchParams.get("v");
+    const m = x.pathname.match(/\/(shorts|embed|live)\/([\w-]{6,})/);
+    return m ? m[2] : "";
+  } catch { return ""; }
+};
+
+/* ---------- import ---------- */
+$("url").addEventListener("input", () => ($("urlErr").textContent = ""));
+$("make").onclick = () => {
+  initAudio();
+  const u = $("url").value.trim(), id = ytId(u);
+  if (!u) { $("urlErr").textContent = "Paste a YouTube link first."; return; }
+  if (!id) { $("urlErr").textContent = "That doesn't look like a YouTube link."; return; }
+  makeSteps(u, id);
+};
+$("demo").onclick = $("failDemo").onclick = () => { initAudio(); load(structuredClone(DEMO)); };
+$("retry").onclick = () => show("import");
+
+async function makeSteps(url, id) {
+  show("load");
+  const items = [...$("loadList").children];
+  items.forEach((d) => d.classList.remove("done"));
+  const timers = items.map((d, i) => setTimeout(() => d.classList.add("done"), 1500 + i * 5000));
+  try {
+    const r = await fetch("/api/steps", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url, description: $("desc").value }) });
+    const j = await r.json().catch(() => ({}));
+    timers.forEach(clearTimeout);
+    if (r.status === 404 || r.status === 405) throw new Error("Link import only works on the live website (after deploying on Vercel). Here, use the potato fry demo.");
+    if (!r.ok) throw new Error(j.error || "Something went wrong.");
+    j.videoId = id; j.source = url;
+    load(j);
+  } catch (e) {
+    timers.forEach(clearTimeout);
+    $("failMsg").textContent = e.message === "Failed to fetch" ? "Couldn't reach the server. Check your internet and try again." : e.message;
+    show("fail");
+  }
+}
+
+function load(data) {
+  R = data; step = 0; paused = false; started = 0; tLeft = 0; tTotal = 0; tRun = false; tStep = -1;
+  R.flags = R.flags || [];
+  drawFlags();
+  $("checkSub").textContent = R.flags.length
+    ? `${R.title}. ${R.flags.length} thing${R.flags.length > 1 ? "s" : ""} to double-check before you cook.`
+    : `${R.title}. Nothing looked unclear, but you can still check the steps.`;
+  $("track").innerHTML = R.steps.map(() => "<i></i>").join("");
+  show(R.flags.length ? "check" : "ready");
+  if (!R.flags.length) drawReady();
+}
+
+/* ---------- check ---------- */
+function drawFlags() {
+  $("flags").innerHTML = R.flags.map((f, i) => `<div class="card flag${f.ok ? " okd" : ""}">
+    <div class="k"><b>${esc(f.item)}</b><span class="state">Confirmed ✓</span></div>
+    <div class="val" id="fv${i}">${esc(f.value)}</div><p class="why">${esc(f.why)}</p>
+    <div class="row"><button class="ok" data-ok="${i}">Looks right</button><button class="ghost" data-ed="${i}">Change</button></div></div>`).join("");
+}
+$("flags").addEventListener("click", (e) => {
+  const t = e.target, o = t.dataset.ok, d = t.dataset.ed, sv = t.dataset.save;
+  if (o !== undefined) { R.flags[o].ok = true; drawFlags(); }
+  if (d !== undefined) {
+    $("fv" + d).innerHTML = `<input type="text" id="edit${d}" value="${esc(R.flags[d].value)}" aria-label="New value for ${esc(R.flags[d].item)}"><div class="row" style="margin-top:8px"><button class="ok" data-save="${d}">Save</button></div>`;
+    $("edit" + d).focus();
+  }
+  if (sv !== undefined) {
+    const v = $("edit" + sv).value.trim();
+    if (v) { const f = R.flags[sv]; applyEdit(f.item, v); f.value = v; f.ok = true; }
+    drawFlags();
+  }
+});
+function applyEdit(item, v) {
+  const n = item.toLowerCase().replace(/s$/, "");
+  const hit = (name) => name.toLowerCase().startsWith(n);
+  R.ingredients.forEach((i) => hit(i.name) && (i.amount = v));
+  R.steps.forEach((s) => s.ingredients.forEach((i) => hit(i.name) && (i.amount = v)));
+}
+$("checkNext").onclick = () => { drawReady(); show("ready"); };
+
+/* ---------- ready ---------- */
+function drawReady() {
+  $("readySub").textContent = `${R.title}${R.minutes ? ` · about ${R.minutes} min` : ""}`;
+  const groups = {};
+  R.ingredients.forEach((i) => (groups[i.group || "Ingredients"] ||= []).push(i));
+  let k = 0;
+  $("readyBody").innerHTML =
+    (R.prep?.length ? `<div class="card first"><h2>Do this first</h2>${R.prep.map((p) => `<label class="chk"><input type="checkbox" id="c${k++}">${esc(p)}</label>`).join("")}</div>` : "") +
+    Object.entries(groups).map(([g, list]) => `<div class="card"><h2>${esc(g)}</h2>${list.map((i) => `<label class="chk"><input type="checkbox" id="c${k++}">${esc(i.name)}<span class="amt">${esc(i.amount)}</span></label>`).join("")}</div>`).join("");
+}
+$("readyNext").onclick = () => show("gest");
+$("touchOnly").onclick = () => startCooking();
+const startCooking = () => { if (!started) started = Date.now(); show("cook"); };
+
+/* ---------- YouTube player ---------- */
+let player = null, ytReady = false, loopTimer = null, curId = "";
+window.onYouTubeIframeAPIReady = () => { ytReady = true; if (screen === "cook") renderStep(); };
+const ytScript = document.createElement("script");
+ytScript.src = "https://www.youtube.com/iframe_api";
+ytScript.onerror = () => {};
+document.head.appendChild(ytScript);
+
+function playStep(s) {
+  clearInterval(loopTimer);
+  if (!R.videoId || !ytReady) {
+    $("yt").innerHTML = `<div class="ph"><div><b style="font-size:18px">Video ${fmt(s.start)}–${fmt(s.end)}</b><br><span style="font-size:14px">${R.videoId ? "Loading video…" : "Add the video ID to show the clip"}</span></div></div>`;
+    return;
+  }
+  const opts = { videoId: R.videoId, startSeconds: s.start, endSeconds: s.end };
+  if (!player || curId !== R.videoId) {
+    curId = R.videoId;
+    $("yt").innerHTML = "";
+    player = new YT.Player("yt", {
+      videoId: R.videoId,
+      playerVars: { start: Math.floor(s.start), end: Math.ceil(s.end), mute: 1, playsinline: 1, controls: 0, rel: 0, modestbranding: 1, disablekb: 1 },
+      events: { onReady: (e) => { e.target.mute(); e.target.seekTo(s.start, true); if (!paused) e.target.playVideo(); watchLoop(); }, onStateChange: (e) => { if (e.data === 0) loopBack(); } },
+    });
+  } else {
+    player.loadVideoById(opts); player.mute();
+    if (paused) setTimeout(() => player.pauseVideo(), 300);
+    watchLoop();
+  }
+}
+function loopBack() { const s = R.steps[step]; if (player && s && !paused) { player.seekTo(s.start, true); player.playVideo(); } }
+function watchLoop() {
+  clearInterval(loopTimer);
+  loopTimer = setInterval(() => {
+    const s = R.steps[step];
+    if (!player?.getCurrentTime || !s || paused || screen !== "cook") return;
+    if (player.getCurrentTime() >= s.end - 0.2) loopBack();
+  }, 300);
+}
+function ytPause() { try { player?.pauseVideo(); } catch {} }
+function showLook() {
+  const s = R.steps[step];
+  if (!player?.seekTo) return;
+  paused = true; $("clip").classList.remove("paused");
+  player.seekTo(s.look.at, true); player.pauseVideo();
+  $("clipTag").textContent = "How it should look";
+  setTimeout(() => { if (screen === "cook" && R.steps[step] === s) { paused = false; $("clipTag").textContent = "⟳ Looping"; loopBack(); } }, 4000);
+}
+
+/* ---------- cooking ---------- */
+function renderStep() {
+  if (!R) return;
+  const s = R.steps[step];
+  $("stepNo").textContent = `Step ${step + 1} of ${R.steps.length}`;
+  [...$("track").children].forEach((x, i) => x.classList.toggle("d", i <= step));
+  $("clip").classList.toggle("paused", paused);
+  $("clipTag").textContent = "⟳ Looping";
+  $("title").textContent = s.title;
+  $("detail").textContent = s.detail;
+  $("ings").style.display = s.ingredients.length ? "" : "none";
+  $("ings").innerHTML = s.ingredients.map((i) => `<div class="ing"><span>${esc(i.name)}</span><b>${esc(i.amount)}</b></div>`).join("");
+  $("warnBox").innerHTML = s.warning ? `<div class="warn"><b>⚠ ${esc(s.warning.title)}</b>${esc(s.warning.text)}</div>` : "";
+  const mine = tStep === step && (tRun || tLeft > 0);
+  $("timerBox").innerHTML = s.timer ? `<div class="card timer"><span>Cook for ${s.timer < 60 ? s.timer + " sec" : Math.round(s.timer / 60) + " min"}</span><span class="t" id="tBig">${fmt(mine ? tLeft : s.timer)}</span><span class="tb"><i id="tBar" style="width:0"></i></span><div class="row" style="justify-content:center"><button class="ok" id="tBtn">${mine && tRun ? "Pause timer" : mine ? "Resume timer" : "Start timer"}</button></div></div>` : "";
+  $("look").innerHTML = `<div><span class="muted" style="font-size:14px">How it should look</span><b>${esc(s.look.text)}</b></div>${R.videoId ? '<button class="ghost" id="lookBtn">Show me</button>' : ""}`;
+  if ($("lookBtn")) $("lookBtn").onclick = showLook;
+  $("back").style.visibility = step ? "visible" : "hidden";
+  $("next").textContent = step === R.steps.length - 1 ? "Finish ✓" : "Next step ›";
+  if (s.timer && !mine && tStep !== step) startTimer(s.timer, step);
+  const tb = $("tBtn");
+  if (tb) tb.onclick = () => { initAudio(); if (tStep === step && tRun) pauseTimer(); else startTimer(tStep === step && tLeft ? tLeft : s.timer, step, tStep === step && tLeft > 0); };
+  playStep(s);
+  tick();
+}
+const nextStep = () => {
+  if (screen === "alarm") { tLeft = 0; show("cook"); }
+  if (screen !== "cook") return;
+  if (step < R.steps.length - 1) { step++; paused = false; renderStep(); } else finish();
+};
+const prevStep = () => { if (screen === "cook" && step > 0) { step--; paused = false; renderStep(); } };
+const togglePause = () => {
+  if (screen !== "cook") return;
+  paused = !paused;
+  $("clip").classList.toggle("paused", paused);
+  try { paused ? player?.pauseVideo() : loopBack(); } catch {}
+};
+$("next").onclick = nextStep; $("back").onclick = prevStep; $("shield").onclick = togglePause;
+function finish() {
+  $("doneTitle").textContent = `All done! Enjoy your ${R.title.toLowerCase()}.`;
+  let c = 1; try { c = (+localStorage.getItem("ncc-cooked") || 0) + 1; localStorage.setItem("ncc-cooked", c); } catch {}
+  $("streak").textContent = c;
+  confetti();
+  $("doneSteps").textContent = `${R.steps.length} steps`;
+  $("took").textContent = `took ${Math.max(1, Math.round((Date.now() - started) / 60000))} min`;
+  const src = R.source || (R.videoId ? `https://www.youtube.com/watch?v=${R.videoId}` : "");
+  $("srcLink").href = src || "#"; $("srcLink").parentElement.style.display = src ? "" : "none";
+  stopCam(); show("done");
+}
+$("again").onclick = () => { $("url").value = ""; show("import"); };
+
+/* ---------- timer ---------- */
+function startTimer(sec, forStep, resume) {
+  if (!resume) tTotal = sec;
+  tStep = forStep; tLeft = sec; tEnd = Date.now() + sec * 1000; tRun = true;
+  clearInterval(tInt); tInt = setInterval(tick, 250);
+  const b = $("tBtn"); if (b) b.textContent = "Pause timer";
+  tick();
+}
+function pauseTimer() { tLeft = Math.max(0, (tEnd - Date.now()) / 1000); tRun = false; clearInterval(tInt); const b = $("tBtn"); if (b) b.textContent = "Resume timer"; tick(); }
+function tick() {
+  if (tRun) { tLeft = Math.max(0, (tEnd - Date.now()) / 1000); if (tLeft <= 0) { tRun = false; clearInterval(tInt); alarm(); } }
+  const onT = screen === "cook" && R && tStep === step;
+  const big = $("tBig"); if (big && onT) big.textContent = fmt(Math.ceil(tLeft));
+  const bar = $("tBar"); if (bar && onT && tTotal) bar.style.width = 100 * (1 - tLeft / tTotal) + "%";
+  const chip = $("timerChip");
+  chip.style.display = (tRun || tLeft > 0) && !onT && screen === "cook" ? "block" : "none";
+  chip.textContent = "⏱ " + fmt(Math.ceil(tLeft));
+}
+function alarm() {
+  const s = R.steps[tStep];
+  $("alarmTitle").textContent = `Time's up: ${s.title.toLowerCase()}`;
+  $("alarmLook").textContent = s.look?.text ? `It should look: ${s.look.text.toLowerCase()}.` : "";
+  show("alarm"); beep();
+}
+$("plus2").onclick = () => { tTotal += 120; startTimer(120, tStep, true); show("cook"); };
+$("alarmNext").onclick = () => { tLeft = 0; const was = tStep; show("cook"); if (step === was) nextStep(); };
+const initAudio = () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch {} };
+function beep() {
+  if (!audio) return;
+  try {
+    for (let k = 0; k < 6; k++) {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + k * 0.5;
+      o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
+      g.gain.setValueAtTime(0.25, t); g.gain.setValueAtTime(0, t + 0.25); o.start(t); o.stop(t + 0.3);
+    }
+  } catch {}
+}
+
+/* ---------- hands-free ---------- */
+let stream = null, hands = null, busy = false, loopOn = false, lastFire = 0, palmSince = 0, palmX = 0;
+const hist = [];
+const flash = (msg) => {
+  $("glow").classList.add("on"); $("toast").textContent = msg; $("toast").classList.add("on");
+  clearTimeout(flash.t); flash.t = setTimeout(() => { $("glow").classList.remove("on"); $("toast").classList.remove("on"); }, 1300);
+};
+function stopCam() { loopOn = false; stream?.getTracks().forEach((t) => t.stop()); stream = null; document.body.classList.remove("live"); $("hint").textContent = "Touch the buttons to move between steps"; }
+$("camOn").onclick = async () => {
+  initAudio(); $("camMsg").textContent = "Starting camera…";
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); }
+  catch { $("camMsg").textContent = "The camera isn't available. Allow camera access in Chrome, or use touch."; return; }
+  const v = $("cam"); v.srcObject = stream; await v.play().catch(() => {});
+  document.body.classList.add("live");
+  try { await navigator.wakeLock?.request("screen"); } catch {}
+  if (!window.Hands) { gestureFail(); startCooking(); return; }
+  try {
+    hands = new Hands({ locateFile: (f) => "mp/" + f });
+    hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
+    hands.onResults(onHand);
+    $("camMsg").textContent = "Loading hand tracking…";
+    await hands.initialize();
+    $("hint").textContent = "👋 Wave: next step · ✋ Hold palm: pause";
+    loopOn = true; handLoop(); startCooking();
+  } catch { gestureFail(); startCooking(); }
+};
+const gestureFail = () => ($("hint").textContent = "Hand tracking couldn't start on this phone. Use the buttons.");
+async function handLoop() {
+  if (!loopOn) return;
+  const v = $("cam");
+  if (!busy && v.readyState >= 2) { busy = true; try { await hands.send({ image: v }); } catch {} busy = false; }
+  setTimeout(handLoop, 66);
+}
+const fire = (f, msg) => { const n = Date.now(); if (n - lastFire < 1500) return; lastFire = n; hist.length = 0; palmSince = 0; f(); flash(msg); };
+function onHand(r) {
+  const n = Date.now(), lm = r.multiHandLandmarks?.[0];
+  if (!lm) { hist.length = 0; palmSince = 0; return; }
+  const open = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([t, p]) => lm[t].y < lm[p].y).length >= 4;
+  const x = lm[9].x;
+  hist.push([n, x]); while (hist.length && n - hist[0][0] > 1200) hist.shift();
+  let rev = 0, dir = 0, ext = hist[0][1];
+  for (let i = 1; i < hist.length; i++) {
+    const dx = hist[i][1] - ext, d = Math.sign(dx);
+    if (Math.abs(dx) > 0.07) { if (dir && d !== dir) rev++; dir = d; ext = hist[i][1]; }
+    else if (d === dir) ext = dir > 0 ? Math.max(ext, hist[i][1]) : Math.min(ext, hist[i][1]);
+  }
+  if (open && rev >= 2) { fire(nextStep, "👋 Next step"); return; }
+  if (open) {
+    if (!palmSince || Math.abs(x - palmX) > 0.04) { palmSince = n; palmX = x; }
+    else if (n - palmSince > 1500) fire(togglePause, paused ? "▶ Playing" : "✋ Paused");
+  } else palmSince = 0;
+}
+}
+
+function confetti() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const cv = document.getElementById("confetti"), x = cv.getContext("2d");
+  cv.width = innerWidth; cv.height = innerHeight;
+  const cols = ["#f6c445", "#5a3420", "#c47a3a", "#e2553a", "#fff8ee"];
+  const P = Array.from({ length: 120 }, () => ({ x: Math.random() * cv.width, y: -20 - Math.random() * cv.height * 0.5, r: 4 + Math.random() * 6, vy: 2 + Math.random() * 3, vx: -1 + Math.random() * 2, a: Math.random() * 6, c: cols[(Math.random() * cols.length) | 0] }));
+  let t = 0;
+  (function f() {
+    x.clearRect(0, 0, cv.width, cv.height);
+    P.forEach((p) => { p.y += p.vy; p.x += p.vx; p.a += 0.1; x.save(); x.translate(p.x, p.y); x.rotate(p.a); x.fillStyle = p.c; x.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); x.restore(); });
+    if (++t < 200) requestAnimationFrame(f); else x.clearRect(0, 0, cv.width, cv.height);
+  })();
+}
