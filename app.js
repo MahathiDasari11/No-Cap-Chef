@@ -161,8 +161,10 @@ document.head.appendChild(ytScript);
 
 let blocked = false;
 function ytLink(t) { return `https://www.youtube.com/watch?v=${R.videoId}&t=${Math.floor(t)}s`; }
+let blockMsg = "";
 function showBlocked(s) {
-  $("ytwrap").innerHTML = `<div class="blocked"><div><b style="font-size:17px">This creator doesn't let the video play inside other apps.</b><br><span style="font-size:14px">Your steps still work.</span><br><br><a href="${ytLink(s.start)}" target="_blank" rel="noopener">Open on YouTube at ${fmt(s.start)}</a></div></div>`;
+  $("clipTag").style.display = "none";
+  $("ytwrap").innerHTML = `<div class="blocked"><div><b style="font-size:17px">${blockMsg}</b><br><span style="font-size:14px">Your steps still work.</span><br><br><a href="${ytLink(s.start)}" target="_blank" rel="noopener">Open on YouTube at ${fmt(s.start)}</a></div></div>`;
 }
 function playStep(s) {
   clearInterval(loopTimer);
@@ -181,7 +183,7 @@ function playStep(s) {
       events: {
         onReady: (e) => { e.target.mute(); const cur = R.steps[step]; e.target.seekTo(cur.start, true); if (!paused) e.target.playVideo(); watchLoop(); },
         onStateChange: (e) => { if (e.data === 0) loopBack(); },
-        onError: (e) => { if ([101, 150, 100, 2, 5].includes(e.data)) { blocked = true; clearInterval(loopTimer); showBlocked(R.steps[step]); } },
+        onError: (e) => { blocked = true; blockMsg = [101, 150].includes(e.data) ? "This creator doesn't let the video play inside other apps." : "This video couldn't load here."; clearInterval(loopTimer); showBlocked(R.steps[step]); },
       },
     });
   } else {
@@ -217,11 +219,11 @@ function renderStep() {
   $("stepNo").textContent = `Step ${step + 1} of ${R.steps.length}`;
   [...$("track").children].forEach((x, i) => x.classList.toggle("d", i <= step));
   $("clip").classList.toggle("paused", paused);
-  $("clipTag").textContent = "⟳ Looping";
+  $("clipTag").textContent = "⟳ Looping"; $("clipTag").style.display = blocked && curId === R.videoId ? "none" : "";
   $("title").textContent = s.title;
   $("detail").textContent = s.detail;
   $("ings").style.display = s.ingredients.length ? "" : "none";
-  $("ings").innerHTML = s.ingredients.map((i) => `<div class="ing"><span>${esc(i.name)}</span><b>${esc(i.amount)}</b></div>`).join("");
+  $("ings").innerHTML = s.ingredients.map((i) => `<div class="ing"><span>${esc(i.name)}</span><b${/not given/i.test(i.amount) ? ' class="ng"' : ""}>${esc(i.amount)}</b></div>`).join("");
   $("warnBox").innerHTML = s.warning ? `<div class="warn"><b>⚠ ${esc(s.warning.title)}</b>${esc(s.warning.text)}</div>` : "";
   const mine = tStep === step && (tRun || tLeft > 0);
   $("timerBox").innerHTML = s.timer ? `<div class="card timer"><span>Cook for ${s.timer < 60 ? s.timer + " sec" : Math.round(s.timer / 60) + " min"}</span><span class="t" id="tBig">${fmt(mine ? tLeft : s.timer)}</span>${mine ? "" : '<span class="muted" style="font-size:15px">Ready. Start it when the food is in.</span>'}<span class="tb"><i id="tBar" style="width:0"></i></span><div class="row" style="justify-content:center"><button class="ok" id="tBtn">${mine && tRun ? "Pause timer" : mine ? "Resume timer" : "Start timer"}</button></div></div>` : "";
