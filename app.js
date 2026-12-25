@@ -151,23 +151,33 @@ ytScript.src = "https://www.youtube.com/iframe_api";
 ytScript.onerror = () => {};
 document.head.appendChild(ytScript);
 
+let blocked = false;
+function ytLink(t) { return `https://www.youtube.com/watch?v=${R.videoId}&t=${Math.floor(t)}s`; }
+function showBlocked(s) {
+  $("ytwrap").innerHTML = `<div class="blocked"><div><b style="font-size:17px">This creator doesn't let the video play inside other apps.</b><br><span style="font-size:14px">Your steps still work.</span><br><br><a href="${ytLink(s.start)}" target="_blank" rel="noopener">Open on YouTube at ${fmt(s.start)}</a></div></div>`;
+}
 function playStep(s) {
   clearInterval(loopTimer);
   if (!R.videoId || !ytReady) {
-    $("yt").innerHTML = `<div class="ph"><div><b style="font-size:18px">Video ${fmt(s.start)}–${fmt(s.end)}</b><br><span style="font-size:14px">${R.videoId ? "Loading video…" : "Add the video ID to show the clip"}</span></div></div>`;
+    $("ytwrap").innerHTML = `<div class="ph"><div><b style="font-size:18px">Video ${fmt(s.start)}–${fmt(s.end)}</b><br><span style="font-size:14px">${R.videoId ? "Loading video…" : "No video for this recipe"}</span></div></div>`;
     return;
   }
-  const opts = { videoId: R.videoId, startSeconds: s.start, endSeconds: s.end };
+  if (curId === R.videoId && blocked) { showBlocked(s); return; }
   if (!player || curId !== R.videoId) {
-    curId = R.videoId;
-    $("yt").innerHTML = "";
+    try { player?.destroy(); } catch {}
+    player = null; blocked = false; curId = R.videoId;
+    $("ytwrap").innerHTML = '<div id="yt"></div>';
     player = new YT.Player("yt", {
       videoId: R.videoId,
-      playerVars: { start: Math.floor(s.start), end: Math.ceil(s.end), mute: 1, playsinline: 1, controls: 0, rel: 0, modestbranding: 1, disablekb: 1 },
-      events: { onReady: (e) => { e.target.mute(); e.target.seekTo(s.start, true); if (!paused) e.target.playVideo(); watchLoop(); }, onStateChange: (e) => { if (e.data === 0) loopBack(); } },
+      playerVars: { start: Math.floor(s.start), end: Math.ceil(s.end), mute: 1, playsinline: 1, controls: 0, rel: 0, modestbranding: 1, disablekb: 1, origin: location.origin },
+      events: {
+        onReady: (e) => { e.target.mute(); const cur = R.steps[step]; e.target.seekTo(cur.start, true); if (!paused) e.target.playVideo(); watchLoop(); },
+        onStateChange: (e) => { if (e.data === 0) loopBack(); },
+        onError: (e) => { if ([101, 150, 100, 2, 5].includes(e.data)) { blocked = true; clearInterval(loopTimer); showBlocked(R.steps[step]); } },
+      },
     });
   } else {
-    player.loadVideoById(opts); player.mute();
+    player.loadVideoById({ videoId: R.videoId, startSeconds: s.start, endSeconds: s.end }); player.mute();
     if (paused) setTimeout(() => player.pauseVideo(), 300);
     watchLoop();
   }
@@ -184,6 +194,7 @@ function watchLoop() {
 function ytPause() { try { player?.pauseVideo(); } catch {} }
 function showLook() {
   const s = R.steps[step];
+  if (blocked) { window.open(ytLink(s.look.at), "_blank"); return; }
   if (!player?.seekTo) return;
   paused = true; $("clip").classList.remove("paused");
   player.seekTo(s.look.at, true); player.pauseVideo();

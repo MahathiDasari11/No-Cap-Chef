@@ -159,7 +159,9 @@ details[open] summary span{opacity:.7}
 #cam{width:54px;height:54px;border-radius:12px;object-fit:cover;transform:scaleX(-1);background:#222;display:none;flex:none}
 .live #cam{display:block}
 .clip{position:relative;aspect-ratio:16/9;border-radius:20px;background:#3a2518;color:#f6dfc2;overflow:hidden;border:2.5px solid var(--ink);box-shadow:var(--sh)}
-.clip #yt,.clip iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#ytwrap,.clip iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.clip .blocked{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:14px;z-index:3;gap:8px}
+.clip .blocked a{display:inline-block;background:var(--butter);color:var(--ink);border:2px solid var(--ink);border-radius:14px;padding:10px 14px;font-weight:800;text-decoration:none}
 .clip .tag{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.6);color:#fff;font-size:13px;font-weight:700;padding:4px 10px;border-radius:20px;z-index:2;pointer-events:none}
 .clip .shield{position:absolute;inset:0;z-index:1}
 .clip .ph{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:10px}
@@ -182,7 +184,7 @@ details[open] summary span{opacity:.7}
 </style>
 <section class="screen" id="s-cook">
   <div class="prog"><span id="stepNo"></span><span class="track" id="track"></span><video id="cam" playsinline muted></video></div>
-  <div class="clip" id="clip"><div id="yt"></div><div class="shield" id="shield"></div><span class="tag" id="clipTag">⟳ Looping</span></div>
+  <div class="clip" id="clip"><div id="ytwrap"><div id="yt"></div></div><div class="shield" id="shield"></div><span class="tag" id="clipTag">⟳ Looping</span></div>
   <h1 id="title"></h1>
   <p class="muted" id="detail"></p>
   <div class="card ings" id="ings"></div>
