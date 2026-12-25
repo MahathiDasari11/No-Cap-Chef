@@ -326,7 +326,7 @@ const flash = (msg) => {
 function stopCam() { loopOn = false; camWanted = false; stream?.getTracks().forEach((t) => t.stop()); stream = null; document.body.classList.remove("live"); $("hint").textContent = "Touch the buttons to move between steps"; }
 $("camOn").onclick = async () => {
   initAudio(); $("camMsg").textContent = "Starting camera…";
-  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); }
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 } }, audio: false }); }
   catch { $("camMsg").textContent = "The camera isn't available. Allow camera access in Chrome, or use touch."; return; }
   const v = $("cam"); v.srcObject = stream; await v.play().catch(() => {});
   document.body.classList.add("live");
@@ -334,7 +334,7 @@ $("camOn").onclick = async () => {
   if (!window.Hands) { gestureFail(); startCooking(); return; }
   try {
     hands = new Hands({ locateFile: (f) => "mp/" + f });
-    hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.5, minTrackingConfidence: 0.4 });
+    hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.45, minTrackingConfidence: 0.4 });
     hands.onResults(onHand);
     $("camMsg").textContent = "Loading hand tracking…";
     await hands.initialize();
@@ -348,7 +348,7 @@ async function resumeCam() {
   if (stream && stream.getVideoTracks().some((t) => t.readyState === "live" && !t.muted)) return;
   stream?.getTracks().forEach((t) => t.stop());
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 } }, audio: false });
     const v = $("cam"); v.srcObject = stream; await v.play().catch(() => {});
     document.body.classList.add("live");
     try { await navigator.wakeLock?.request("screen"); } catch {}
