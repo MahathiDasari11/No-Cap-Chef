@@ -23,8 +23,9 @@ Watch and listen to the whole video. Return ONLY JSON with this shape:
  }],
  "flags": [{"item": "ingredient or step", "value": "what you used", "why": "why the cook should check it, e.g. amount not said, said differently in description, unclear audio", "at": "MM:SS"}]
 }
+If the video shows MORE THAN ONE separate dish, return {"recipes": [ ...one object with the shape above for each dish... ]} instead, in the order they appear, each with only its own ingredients, steps and timestamps.
 Rules:
-- 5 to 12 steps. Each step is one action a cook does at the stove or counter.
+- 5 to 12 steps per dish. Each step is one action a cook does at the stove or counter.
 - Skip intros, chit-chat, ads, product plugs and tasting at the end.
 - Use amounts exactly as said or shown on screen. Never invent amounts: write "not given".
 - Add a flag for every amount that is not given, unclear, or differs from the description.
@@ -116,8 +117,16 @@ export default async function handler(req, res) {
         if (r.ok) {
           const text = body?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
           let parsed = null;
-          try { parsed = clean(JSON.parse(text.replace(/^```(json)?|```$/g, "").trim())); } catch {}
-          if (parsed && parsed.steps.length) { j = parsed; break outer; }
+          try {
+            const raw = JSON.parse(text.replace(/^```(json)?|```$/g, "").trim());
+            const list = Array.isArray(raw?.recipes) ? raw.recipes : Array.isArray(raw) && raw.length > 1 && raw.every((x) => x && (x.steps || x.instructions)) ? raw : null;
+            if (list) {
+              const recipes = list.slice(0, 6).map(clean).filter((x) => x.steps.length);
+              if (recipes.length > 1) parsed = { recipes };
+              else if (recipes.length === 1) parsed = recipes[0];
+            } else parsed = clean(raw);
+          } catch {}
+          if (parsed && (parsed.recipes || parsed.steps.length)) { j = parsed; break outer; }
           lastErr = "No cooking steps found in this video.";
           continue outer;                            // empty or unreadable answer: try the next model
         }
