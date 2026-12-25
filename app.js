@@ -79,7 +79,8 @@ async function makeSteps(url, id) {
     const j = await r.json().catch(() => ({}));
     timers.forEach(clearTimeout);
     if (r.status === 404 || r.status === 405) throw new Error("Link import only works on the live website (after deploying on Vercel). Here, use the potato fry demo.");
-    if (!r.ok) throw new Error(j.error || "Something went wrong.");
+    if (r.status === 504) throw new Error("This video took too long to read. Try a shorter video (under 10 minutes), or try again.");
+    if (!r.ok) throw new Error(j.error || `Something went wrong (error ${r.status}). Try again.`);
     j.videoId = id; j.source = url;
     load(j);
   } catch (e) {
@@ -216,20 +217,35 @@ function renderStep() {
   $("ings").innerHTML = s.ingredients.map((i) => `<div class="ing"><span>${esc(i.name)}</span><b>${esc(i.amount)}</b></div>`).join("");
   $("warnBox").innerHTML = s.warning ? `<div class="warn"><b>⚠ ${esc(s.warning.title)}</b>${esc(s.warning.text)}</div>` : "";
   const mine = tStep === step && (tRun || tLeft > 0);
-  $("timerBox").innerHTML = s.timer ? `<div class="card timer"><span>Cook for ${s.timer < 60 ? s.timer + " sec" : Math.round(s.timer / 60) + " min"}</span><span class="t" id="tBig">${fmt(mine ? tLeft : s.timer)}</span><span class="tb"><i id="tBar" style="width:0"></i></span><div class="row" style="justify-content:center"><button class="ok" id="tBtn">${mine && tRun ? "Pause timer" : mine ? "Resume timer" : "Start timer"}</button></div></div>` : "";
+  $("timerBox").innerHTML = s.timer ? `<div class="card timer"><span>Cook for ${s.timer < 60 ? s.timer + " sec" : Math.round(s.timer / 60) + " min"}</span><span class="t" id="tBig">${fmt(mine ? tLeft : s.timer)}</span>${mine ? "" : '<span class="muted" style="font-size:15px">Ready. Start it when the food is in.</span>'}<span class="tb"><i id="tBar" style="width:0"></i></span><div class="row" style="justify-content:center"><button class="ok" id="tBtn">${mine && tRun ? "Pause timer" : mine ? "Resume timer" : "Start timer"}</button></div></div>` : "";
   $("look").innerHTML = `<div><span class="muted" style="font-size:14px">How it should look</span><b>${esc(s.look.text)}</b></div>${R.videoId ? '<button class="ghost" id="lookBtn">Show me</button>' : ""}`;
   if ($("lookBtn")) $("lookBtn").onclick = showLook;
   $("back").style.visibility = step ? "visible" : "hidden";
-  $("next").textContent = step === R.steps.length - 1 ? "Finish ✓" : "Next step ›";
-  if (s.timer && !mine && tStep !== step) startTimer(s.timer, step);
+  const waiting = s.timer && tStep !== step;
+  $("next").textContent = waiting ? `Start ${s.timer < 60 ? s.timer + " sec" : Math.round(s.timer / 60) + " min"} timer ▶` : step === R.steps.length - 1 ? "Finish ✓" : "Next step ›";
   const tb = $("tBtn");
   if (tb) tb.onclick = () => { initAudio(); if (tStep === step && tRun) pauseTimer(); else startTimer(tStep === step && tLeft ? tLeft : s.timer, step, tStep === step && tLeft > 0); };
+  $("ings").classList.toggle("two", s.ingredients.length > 4);
   playStep(s);
   tick();
+  requestAnimationFrame(fitCook);
 }
+function fitCook() {
+  const sec = $("s-cook"); if (screen !== "cook") return;
+  sec.style.setProperty("--barh", sec.querySelector(".bar").offsetHeight + 14 + "px");
+  $("look").style.display = ""; $("detail").style.display = "";
+  let k = 1; sec.style.setProperty("--k", k);
+  const over = () => sec.scrollHeight > sec.clientHeight + 1;
+  while (over() && k > 0.6) { k -= 0.05; sec.style.setProperty("--k", k.toFixed(2)); }
+  if (over()) $("look").style.display = "none";
+  if (over()) $("detail").style.display = "none";
+}
+addEventListener("resize", () => fitCook());
 const nextStep = () => {
   if (screen === "alarm") { tLeft = 0; show("cook"); }
   if (screen !== "cook") return;
+  const s = R.steps[step];
+  if (s.timer && tStep !== step) { initAudio(); startTimer(s.timer, step); renderStep(); return; }
   if (step < R.steps.length - 1) { step++; paused = false; renderStep(); } else finish();
 };
 const prevStep = () => { if (screen === "cook" && step > 0) { step--; paused = false; renderStep(); } };
@@ -309,7 +325,7 @@ $("camOn").onclick = async () => {
   if (!window.Hands) { gestureFail(); startCooking(); return; }
   try {
     hands = new Hands({ locateFile: (f) => "mp/" + f });
-    hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
+    hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.5, minTrackingConfidence: 0.4 });
     hands.onResults(onHand);
     $("camMsg").textContent = "Loading hand tracking…";
     await hands.initialize();
@@ -327,19 +343,26 @@ async function handLoop() {
 const fire = (f, msg) => { const n = Date.now(); if (n - lastFire < 1500) return; lastFire = n; hist.length = 0; palmSince = 0; f(); flash(msg); };
 function onHand(r) {
   const n = Date.now(), lm = r.multiHandLandmarks?.[0];
+  $("cam").classList.toggle("seen", !!lm);
   if (!lm) { hist.length = 0; palmSince = 0; return; }
-  const open = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([t, p]) => lm[t].y < lm[p].y).length >= 4;
+  const d = (a, b) => Math.hypot(lm[a].x - lm[b].x, lm[a].y - lm[b].y);
+  const ext = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([t, p]) => d(t, 0) > d(p, 0) * 1.1).length;
+  const open = ext >= 3;
   const x = lm[9].x;
-  hist.push([n, x]); while (hist.length && n - hist[0][0] > 1200) hist.shift();
-  let rev = 0, dir = 0, ext = hist[0][1];
+  hist.push([n, x]); while (hist.length && n - hist[0][0] > 1500) hist.shift();
+  // count direction changes with at least 4% of the frame of movement each way
+  let rev = 0, dir = 0, anchor = hist[0][1], lo = anchor, hi = anchor;
   for (let i = 1; i < hist.length; i++) {
-    const dx = hist[i][1] - ext, d = Math.sign(dx);
-    if (Math.abs(dx) > 0.07) { if (dir && d !== dir) rev++; dir = d; ext = hist[i][1]; }
-    else if (d === dir) ext = dir > 0 ? Math.max(ext, hist[i][1]) : Math.min(ext, hist[i][1]);
+    const v = hist[i][1];
+    if (dir >= 0 && v < hi - 0.04) { if (dir > 0) rev++; dir = -1; lo = v; }
+    else if (dir <= 0 && v > lo + 0.04) { if (dir < 0) rev++; dir = 1; hi = v; }
+    hi = Math.max(hi, v); lo = Math.min(lo, v);
   }
-  if (open && rev >= 2) { fire(nextStep, "👋 Next step"); return; }
+  const span = Math.max(...hist.map((h) => h[1])) - Math.min(...hist.map((h) => h[1]));
+  const recent = hist.filter((h) => n - h[0] < 600), swipe = recent.length > 2 && Math.abs(recent[recent.length - 1][1] - recent[0][1]) > 0.22;
+  if (open && ((rev >= 1 && span > 0.1) || swipe)) { const w = screen === "cook" && R.steps[step].timer && tStep !== step; fire(nextStep, w ? "⏱ Timer started" : "👋 Next step"); return; }
   if (open) {
-    if (!palmSince || Math.abs(x - palmX) > 0.04) { palmSince = n; palmX = x; }
+    if (!palmSince || Math.abs(x - palmX) > 0.05) { palmSince = n; palmX = x; }
     else if (n - palmSince > 1500) fire(togglePause, paused ? "▶ Playing" : "✋ Paused");
   } else palmSince = 0;
 }
