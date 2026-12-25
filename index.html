@@ -100,6 +100,19 @@ details[open] summary span{opacity:.7}
 </section>
 
 <style>
+.pick{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;text-align:left;width:100%;background:var(--card);color:var(--ink);padding:16px;min-height:0}
+.pick b{font-size:21px}
+.pick span{font-family:Nunito,sans-serif;font-size:15px;color:var(--soft);font-weight:700;grid-column:1}
+.pick i{grid-row:1/3;grid-column:2;font-style:normal;font-size:24px}
+</style>
+<section class="screen" id="s-pick">
+  <div class="top"><img class="logo" src="img/mushroom.png" alt="">No Cap Chef</div>
+  <div style="display:flex;align-items:center;gap:10px"><h1 style="flex:1" id="pickTitle">This video has more than one recipe</h1><img class="mas" src="img/carrot.png" alt="" style="height:84px"></div>
+  <p class="muted">Which one are you cooking?</p>
+  <div id="picks" style="display:grid;gap:12px"></div>
+</section>
+
+<style>
 .flag{display:grid;gap:8px}
 .flag .k{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 .flag .k b{font-size:21px}

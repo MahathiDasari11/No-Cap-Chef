@@ -81,6 +81,7 @@ async function makeSteps(url, id) {
     if (r.status === 404 || r.status === 405) throw new Error("Link import only works on the live website (after deploying on Vercel). Here, use the potato fry demo.");
     if (r.status === 504) throw new Error("This video took too long to read. Try a shorter video (under 10 minutes), or try again.");
     if (!r.ok) throw new Error(j.error || `Something went wrong (error ${r.status}). Try again.`);
+    if (j.recipes?.length > 1) { showPicker(j.recipes, id, url); return; }
     j.videoId = id; j.source = url;
     load(j);
   } catch (e) {
@@ -90,6 +91,12 @@ async function makeSteps(url, id) {
   }
 }
 
+function showPicker(list, id, url) {
+  $("pickTitle").textContent = `This video has ${list.length} recipes`;
+  $("picks").innerHTML = list.map((r, i) => `<button class="pick" data-i="${i}"><b>${esc(r.title)}</b><span>${r.steps.length} step${r.steps.length > 1 ? "s" : ""}${r.minutes ? ` · about ${r.minutes} min` : ""} · starts at ${fmt(r.steps[0].start)}</span><i>›</i></button>`).join("");
+  $("picks").onclick = (e) => { const b = e.target.closest("[data-i]"); if (!b) return; const r = list[+b.dataset.i]; r.videoId = id; r.source = url; load(r); };
+  show("pick");
+}
 function load(data) {
   R = data; step = 0; paused = false; started = 0; tLeft = 0; tTotal = 0; tRun = false; tStep = -1;
   R.flags = R.flags || [];
