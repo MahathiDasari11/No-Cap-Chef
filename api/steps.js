@@ -27,7 +27,7 @@ If the video shows MORE THAN ONE separate dish, return {"recipes": [ ...one obje
 Rules:
 - 5 to 12 steps per dish. Each step is one action a cook does at the stove or counter.
 - Skip intros, chit-chat, ads, product plugs and tasting at the end.
-- Use amounts exactly as said or shown on screen. Never invent amounts: write "not given".
+- Use amounts exactly as said or shown on screen. Never invent amounts. Only list things that go into the food. For things that never need an exact amount (water for rinsing or soaking, oil for greasing, salt "to taste") write "as needed". Write "not given" only when an amount matters but the video never says it.
 - Add a flag for every amount that is not given, unclear, or differs from the description.
 - Write every timestamp as MM:SS (e.g. "2:15"). Match each step to the moment the action is SHOWN, not when it is first mentioned. Steps must follow each other in order and not overlap. start must be before end.
 - The video may be in any language (Hindi, Telugu, Tamil and others). Always write every text field in simple English. Keep common Indian ingredient names with English in brackets, e.g. "Jeera (cumin seeds)".
