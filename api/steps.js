@@ -14,21 +14,21 @@ Watch and listen to the whole video. Return ONLY JSON with this shape:
  "steps": [{
    "title": "short instruction, max 7 words",
    "detail": "one short sentence",
-   "start": seconds where this step starts in the video (number),
-   "end": seconds where it ends (number),
+   "start": "MM:SS where the cook first starts doing this step on screen",
+   "end": "MM:SS where this step is finished on screen",
    "ingredients": [{"name": "...", "amount": "..."}],
    "warning": null or {"title": "short warning", "text": "why"},
    "timer": null or seconds the food must cook or rest (number),
-   "look": {"text": "how the food should look at the end of this step", "at": seconds of a good frame (number)}
+   "look": {"text": "how the food should look at the end of this step", "at": "MM:SS of a frame that shows it"}
  }],
- "flags": [{"item": "ingredient or step", "value": "what you used", "why": "why the cook should check it, e.g. amount not said, said differently in description, unclear audio", "at": seconds}]
+ "flags": [{"item": "ingredient or step", "value": "what you used", "why": "why the cook should check it, e.g. amount not said, said differently in description, unclear audio", "at": "MM:SS"}]
 }
 Rules:
 - 5 to 12 steps. Each step is one action a cook does at the stove or counter.
 - Skip intros, chit-chat, ads, product plugs and tasting at the end.
 - Use amounts exactly as said or shown on screen. Never invent amounts: write "not given".
 - Add a flag for every amount that is not given, unclear, or differs from the description.
-- Timestamps must be inside the video and start < end.
+- Write every timestamp as MM:SS (e.g. "2:15"). Match each step to the moment the action is SHOWN, not when it is first mentioned. Steps must follow each other in order and not overlap. start must be before end.
 - The video may be in any language (Hindi, Telugu, Tamil and others). Always write every text field in simple English. Keep common Indian ingredient names with English in brackets, e.g. "Jeera (cumin seeds)".
 - If you are unsure what was said, add a flag for it.`;
 
@@ -39,7 +39,10 @@ const isYouTube = (u) => {
   } catch { return false; }
 };
 
-const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
+const num = (v, d = 0) => {
+  if (typeof v === "string" && v.includes(":")) { const p = v.trim().split(":").map(Number); if (p.every(Number.isFinite)) return p.reduce((s, x) => s * 60 + x, 0); }
+  return Number.isFinite(+v) ? +v : d;
+};
 const str = (v, max = 200) => String(v ?? "").slice(0, max);
 
 function clean(d) {
