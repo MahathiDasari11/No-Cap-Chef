@@ -225,7 +225,7 @@ function renderStep() {
   $("next").textContent = waiting ? `Start ${s.timer < 60 ? s.timer + " sec" : Math.round(s.timer / 60) + " min"} timer ▶` : step === R.steps.length - 1 ? "Finish ✓" : "Next step ›";
   const tb = $("tBtn");
   if (tb) tb.onclick = () => { initAudio(); if (tStep === step && tRun) pauseTimer(); else startTimer(tStep === step && tLeft ? tLeft : s.timer, step, tStep === step && tLeft > 0); };
-  $("ings").classList.toggle("two", s.ingredients.length > 4);
+  $("ings").classList.toggle("two", s.ingredients.length > 4 && s.ingredients.every((i) => i.amount.length <= 8 && i.name.length <= 16));
   playStep(s);
   tick();
   requestAnimationFrame(fitCook);
