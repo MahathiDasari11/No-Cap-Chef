@@ -234,7 +234,7 @@ function renderStep() {
   $("next").textContent = waiting ? `Start ${s.timer < 60 ? s.timer + " sec" : Math.round(s.timer / 60) + " min"} timer ▶` : step === R.steps.length - 1 ? "Finish ✓" : "Next step ›";
   const tb = $("tBtn");
   if (tb) tb.onclick = () => { initAudio(); if (tStep === step && tRun) pauseTimer(); else startTimer(tStep === step && tLeft ? tLeft : s.timer, step, tStep === step && tLeft > 0); };
-  $("ings").classList.toggle("two", s.ingredients.length > 4 && s.ingredients.every((i) => i.amount.length <= 8 && i.name.length <= 16));
+  $("ings").classList.toggle("two", s.ingredients.length > 4 && s.ingredients.every((i) => i.amount.length <= 10 && i.name.length <= (s.ingredients.length > 7 ? 26 : 16)));
   playStep(s);
   tick();
   requestAnimationFrame(fitCook);
@@ -245,7 +245,7 @@ function fitCook() {
   $("look").style.display = ""; $("detail").style.display = "";
   let k = 1; sec.style.setProperty("--k", k);
   const over = () => sec.scrollHeight > sec.clientHeight + 1;
-  while (over() && k > 0.6) { k -= 0.05; sec.style.setProperty("--k", k.toFixed(2)); }
+  while (over() && k > 0.75) { k -= 0.05; sec.style.setProperty("--k", k.toFixed(2)); }
   if (over()) $("look").style.display = "none";
   if (over()) $("detail").style.display = "none";
 }
@@ -323,7 +323,7 @@ const flash = (msg) => {
   $("glow").classList.add("on"); $("toast").textContent = msg; $("toast").classList.add("on");
   clearTimeout(flash.t); flash.t = setTimeout(() => { $("glow").classList.remove("on"); $("toast").classList.remove("on"); }, 1300);
 };
-function stopCam() { loopOn = false; stream?.getTracks().forEach((t) => t.stop()); stream = null; document.body.classList.remove("live"); $("hint").textContent = "Touch the buttons to move between steps"; }
+function stopCam() { loopOn = false; camWanted = false; stream?.getTracks().forEach((t) => t.stop()); stream = null; document.body.classList.remove("live"); $("hint").textContent = "Touch the buttons to move between steps"; }
 $("camOn").onclick = async () => {
   initAudio(); $("camMsg").textContent = "Starting camera…";
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); }
@@ -339,9 +339,28 @@ $("camOn").onclick = async () => {
     $("camMsg").textContent = "Loading hand tracking…";
     await hands.initialize();
     $("hint").textContent = "👋 Wave: next step · ✋ Hold palm: pause";
-    loopOn = true; handLoop(); startCooking();
+    loopOn = true; camWanted = true; handLoop(); startCooking();
   } catch { gestureFail(); startCooking(); }
 };
+let camWanted = false;
+async function resumeCam() {
+  if (!camWanted || document.hidden) return;
+  if (stream && stream.getVideoTracks().some((t) => t.readyState === "live" && !t.muted)) return;
+  stream?.getTracks().forEach((t) => t.stop());
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+    const v = $("cam"); v.srcObject = stream; await v.play().catch(() => {});
+    document.body.classList.add("live");
+    try { await navigator.wakeLock?.request("screen"); } catch {}
+    if (hands && !loopOn) { loopOn = true; handLoop(); }
+    flash("📷 Camera back on");
+  } catch { $("hint").textContent = "Camera stopped. Tap here to turn it back on."; $("hint").onclick = () => resumeCam(); }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { loopOn = false; return; }
+  if (screen === "cook") navigator.wakeLock?.request("screen").catch(() => {});
+  setTimeout(resumeCam, 400);
+});
 const gestureFail = () => ($("hint").textContent = "Hand tracking couldn't start on this phone. Use the buttons.");
 async function handLoop() {
   if (!loopOn) return;
