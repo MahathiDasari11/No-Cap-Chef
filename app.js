@@ -149,7 +149,7 @@ function drawReady() {
 }
 $("readyNext").onclick = () => show("gest");
 $("touchOnly").onclick = () => startCooking();
-const startCooking = () => { if (!started) started = Date.now(); show("cook"); };
+const startCooking = () => { if (!started) started = Date.now(); try { navigator.wakeLock?.request("screen").catch(() => {}); } catch {} show("cook"); };
 
 /* ---------- YouTube player ---------- */
 let player = null, ytReady = false, loopTimer = null, curId = "";
