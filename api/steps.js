@@ -1,7 +1,8 @@
 // Turns a public YouTube cooking video into No Cap Chef steps using Gemini.
 // Needs the GEMINI_API_KEY environment variable set in Vercel.
 
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.6-flash";
+const MODELS = (process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : []).concat(["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash"]);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const PROMPT = `You are helping a home cook follow this cooking video without rewinding.
 Watch and listen to the whole video. Return ONLY JSON with this shape:
@@ -82,17 +83,29 @@ export default async function handler(req, res) {
     { text: PROMPT + (description ? `\n\nThe video's description says:\n${str(description, 4000)}` : "") },
   ];
 
+  const started = Date.now();
+  let j = null, lastErr = "The AI couldn't read this video.";
   try {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.2 } }),
-    });
-    const j = await r.json();
-    if (!r.ok) {
-      const msg = j?.error?.message || "The AI couldn't read this video.";
-      return res.status(502).json({ error: msg });
+    outer: for (const model of [...new Set(MODELS)]) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (Date.now() - started > 150000) break outer;  // stay well under Vercel's 300 s limit
+        const left = 280000 - (Date.now() - started);
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.2, mediaResolution: "MEDIA_RESOLUTION_LOW" } }),
+          signal: AbortSignal.timeout(Math.max(5000, left)),
+        });
+        const body = await r.json().catch(() => ({}));
+        if (r.ok) { j = body; break outer; }
+        lastErr = body?.error?.message || lastErr;
+        const busy = [429, 500, 503].includes(r.status);
+        if (r.status === 404) continue outer;      // model not available: try the next one
+        if (!busy) return res.status(502).json({ error: lastErr });
+        await wait(1500 * (attempt + 1));         // busy: wait, retry, then move to the next model
+      }
     }
+    if (!j) return res.status(503).json({ error: Date.now() - started > 150000 ? "This video took too long to read. Try a shorter video (under 10 minutes), or try again." : "The AI is busy right now. Wait a minute and tap Try again, or use the potato fry demo." });
     const text = j?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
     let data;
     try { data = JSON.parse(text.replace(/^```json|```$/g, "").trim()); }
@@ -101,6 +114,7 @@ export default async function handler(req, res) {
     if (!out.steps.length) return res.status(422).json({ error: "No cooking steps found in this video." });
     return res.status(200).json(out);
   } catch (e) {
+    if (e?.name === "TimeoutError") return res.status(504).json({ error: "This video took too long to read. Try a shorter video, or try again." });
     return res.status(502).json({ error: "Couldn't reach the AI. Try again in a minute." });
   }
 }
