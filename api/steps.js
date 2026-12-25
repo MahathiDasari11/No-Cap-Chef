@@ -45,7 +45,20 @@ const num = (v, d = 0) => {
 };
 const str = (v, max = 200) => String(v ?? "").slice(0, max);
 
+function unwrap(d) {
+  if (Array.isArray(d)) d = d.find((x) => x && typeof x === "object") || {};
+  if (!d || typeof d !== "object") return {};
+  const pick = (o) => o.steps || o.Steps || o.instructions || o.method || o.directions;
+  if (!Array.isArray(pick(d))) {
+    for (const v of Object.values(d)) if (v && typeof v === "object" && !Array.isArray(v) && Array.isArray(pick(v))) { d = { ...d, ...v }; break; }
+  }
+  d.steps = pick(d) || [];
+  d.steps = d.steps.map((x) => (typeof x === "string" ? { title: x.slice(0, 60), detail: x } : x));
+  return d;
+}
+
 function clean(d) {
+  d = unwrap(d);
   const steps = (Array.isArray(d.steps) ? d.steps : []).slice(0, 15).map((s) => {
     const start = Math.max(0, num(s.start));
     let end = num(s.end, start + 15);
@@ -100,7 +113,14 @@ export default async function handler(req, res) {
           signal: AbortSignal.timeout(Math.max(5000, left)),
         });
         const body = await r.json().catch(() => ({}));
-        if (r.ok) { j = body; break outer; }
+        if (r.ok) {
+          const text = body?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
+          let parsed = null;
+          try { parsed = clean(JSON.parse(text.replace(/^```(json)?|```$/g, "").trim())); } catch {}
+          if (parsed && parsed.steps.length) { j = parsed; break outer; }
+          lastErr = "No cooking steps found in this video.";
+          continue outer;                            // empty or unreadable answer: try the next model
+        }
         lastErr = body?.error?.message || lastErr;
         const busy = [429, 500, 503].includes(r.status);
         if (r.status === 404) continue outer;      // model not available: try the next one
@@ -108,14 +128,11 @@ export default async function handler(req, res) {
         await wait(1500 * (attempt + 1));         // busy: wait, retry, then move to the next model
       }
     }
-    if (!j) return res.status(503).json({ error: Date.now() - started > 150000 ? "This video took too long to read. Try a shorter video (under 10 minutes), or try again." : "The AI is busy right now. Wait a minute and tap Try again, or use the potato fry demo." });
-    const text = j?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
-    let data;
-    try { data = JSON.parse(text.replace(/^```json|```$/g, "").trim()); }
-    catch { return res.status(502).json({ error: "The AI's answer wasn't readable. Try again." }); }
-    const out = clean(data);
-    if (!out.steps.length) return res.status(422).json({ error: "No cooking steps found in this video." });
-    return res.status(200).json(out);
+    if (!j) {
+      if (lastErr.startsWith("No cooking steps")) return res.status(422).json({ error: "Couldn't find cooking steps in this video. Videos where someone explains the steps (not just music) work best." });
+      return res.status(503).json({ error: Date.now() - started > 150000 ? "This video took too long to read. Try a shorter video (under 10 minutes), or try again." : "The AI is busy right now. Wait a minute and tap Try again, or use the potato fry demo." });
+    }
+    return res.status(200).json(j);
   } catch (e) {
     if (e?.name === "TimeoutError") return res.status(504).json({ error: "This video took too long to read. Try a shorter video, or try again." });
     return res.status(502).json({ error: "Couldn't reach the AI. Try again in a minute." });
