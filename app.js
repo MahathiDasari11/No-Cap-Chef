@@ -6,7 +6,7 @@ const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 
 /* ---------- Built-in demo: potato fry (Home Cooking Show) ---------- */
 // Paste the potato fry video's ID here, e.g. for https://youtu.be/AbC123 use "AbC123".
-const DEMO_VIDEO_ID = "";
+const DEMO_VIDEO_ID = "WSmvtDkikeo";
 const DEMO = {
   title: "Potato fry with garlic spice powder", minutes: 25, videoId: DEMO_VIDEO_ID,
   prep: ["Peel and cut 3 potatoes into small, even cubes", "Keep the cubes in a bowl of water so they don't turn dark"],
