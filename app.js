@@ -69,7 +69,29 @@ $("make").onclick = () => {
 $("demo").onclick = $("failDemo").onclick = () => { initAudio(); load(structuredClone(DEMO)); };
 $("retry").onclick = () => show("import");
 
+const CACHE = "ncc-r-";
+function saveRecipe(id, data) { try { localStorage.setItem(CACHE + id, JSON.stringify({ t: Date.now(), data })); } catch {} drawRecent(); }
+function getRecipe(id) { try { return JSON.parse(localStorage.getItem(CACHE + id) || "null")?.data || null; } catch { return null; } }
+function drawRecent() {
+  let list = [];
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(CACHE)) { const v = JSON.parse(localStorage.getItem(k)); list.push({ id: k.slice(CACHE.length), t: v.t, title: v.data.recipes ? `${v.data.recipes.length} recipes` : v.data.title }); } } } catch {}
+  list = list.sort((x, y) => y.t - x.t).slice(0, 4);
+  $("recent").innerHTML = list.length ? `<h2 style="margin-top:8px">Cook again</h2>` + list.map((r) => `<button class="ghost" data-rid="${esc(r.id)}" style="text-align:left">${esc(r.title)} <span style="font-family:Nunito,sans-serif;font-size:14px;opacity:.7">· instant</span></button>`).join("") : "";
+}
+$("recent").addEventListener("click", (e) => { const b = e.target.closest("[data-rid]"); if (!b) return; initAudio(); const id = b.dataset.rid, d = getRecipe(id); if (d) openResult(structuredClone(d), id, `https://www.youtube.com/watch?v=${id}`); });
+drawRecent();
+function openResult(j, id, url) {
+  if (j.recipes?.length > 1) { showPicker(j.recipes, id, url); return; }
+  j.videoId = id; j.source = url; load(j);
+}
 async function makeSteps(url, id) {
+  const cached = getRecipe(id);
+  if (cached) { openResult(structuredClone(cached), id, url); return; }
+  $("thumb").src = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`; $("thumb").style.display = "";
+  $("thumb").onerror = () => ($("thumb").style.display = "none");
+  const t0 = Date.now(); clearInterval(makeSteps.tick);
+  $("elapsed").textContent = "0 s";
+  makeSteps.tick = setInterval(() => ($("elapsed").textContent = Math.round((Date.now() - t0) / 1000) + " s"), 1000);
   show("load");
   const items = [...$("loadList").children];
   items.forEach((d) => d.classList.remove("done"));
@@ -81,11 +103,11 @@ async function makeSteps(url, id) {
     if (r.status === 404 || r.status === 405) throw new Error("Link import only works on the live website (after deploying on Vercel). Here, use the potato fry demo.");
     if (r.status === 504) throw new Error("This video took too long to read. Try a shorter video (under 10 minutes), or try again.");
     if (!r.ok) throw new Error(j.error || `Something went wrong (error ${r.status}). Try again.`);
-    if (j.recipes?.length > 1) { showPicker(j.recipes, id, url); return; }
-    j.videoId = id; j.source = url;
-    load(j);
+    clearInterval(makeSteps.tick);
+    saveRecipe(id, j);
+    openResult(structuredClone(j), id, url);
   } catch (e) {
-    timers.forEach(clearTimeout);
+    timers.forEach(clearTimeout); clearInterval(makeSteps.tick);
     $("failMsg").textContent = e.message === "Failed to fetch" ? "Couldn't reach the server. Check your internet and try again." : e.message;
     show("fail");
   }

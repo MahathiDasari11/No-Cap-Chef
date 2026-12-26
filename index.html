@@ -69,6 +69,7 @@ details[open] summary span{opacity:.7}
     <textarea id="desc" rows="6" placeholder="e.g. Coriander seeds - 2 Tbsp, Cumin seeds - 1 Tbsp…"></textarea>
   </details>
   <button class="ghost" id="demo">Try the potato fry demo</button>
+  <div id="recent" style="display:grid;gap:10px"></div>
   <div class="bar"><div><button class="primary" id="make">Let's cook →</button></div></div>
 </section>
 
@@ -81,7 +82,9 @@ details[open] summary span{opacity:.7}
 <section class="screen" id="s-load">
   <div class="top"><img class="logo" src="img/mushroom.png" alt="">No Cap Chef</div>
   <img class="mas bob" src="img/onion.png" alt="" style="height:120px;align-self:center"><h1>Making your steps…</h1>
-  <p class="muted" id="loadSub">This can take up to 2 minutes for longer videos.</p>
+  <img id="thumb" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:20px;border:2.5px solid var(--ink);box-shadow:var(--sh);display:none">
+  <p class="muted" id="loadSub">Usually 30–90 seconds. Get your pans out meanwhile.</p>
+  <p style="font-family:Fredoka,Nunito,sans-serif;font-size:28px;font-weight:700;margin:0" id="elapsed" aria-live="off">0 s</p>
   <div class="card load-list" id="loadList">
     <div><span class="tick">✓</span>Watching the video</div>
     <div><span class="tick">✓</span>Listening for every amount</div>
