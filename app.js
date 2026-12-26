@@ -410,26 +410,35 @@ async function handLoop(gen = ++loopGen) {
   setTimeout(() => handLoop(gen), 66);
 }
 const fire = (f, msg) => { const n = Date.now(); if (n - lastFire < 1500) return; lastFire = n; hist.length = 0; palmSince = 0; f(); flash(msg); };
+let lastSeen = 0;
 function onHand(r) {
   const n = Date.now(), lm = r.multiHandLandmarks?.[0];
   $("cam").classList.toggle("seen", !!lm);
-  if (!lm) { hist.length = 0; palmSince = 0; return; }
+  if (!lm) {
+    // a fast wave blurs the hand for a moment: keep the wave so far unless the hand is gone for a while
+    if (n - lastSeen > 500) { hist.length = 0; palmSince = 0; }
+    return;
+  }
+  lastSeen = n;
   const d = (a, b) => Math.hypot(lm[a].x - lm[b].x, lm[a].y - lm[b].y);
   const ext = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([t, p]) => d(t, 0) > d(p, 0) * 1.1).length;
   const open = ext >= 3;
   const x = lm[9].x;
-  hist.push([n, x]); while (hist.length && n - hist[0][0] > 1500) hist.shift();
-  // count direction changes with at least 4% of the frame of movement each way
-  let rev = 0, dir = 0, anchor = hist[0][1], lo = anchor, hi = anchor;
+  hist.push([n, x, open]); while (hist.length && n - hist[0][0] > 1500) hist.shift();
+  const openShare = hist.filter((h) => h[2]).length / hist.length;
+  let rev = 0, dir = 0, lo = hist[0][1], hi = hist[0][1];
   for (let i = 1; i < hist.length; i++) {
     const v = hist[i][1];
-    if (dir >= 0 && v < hi - 0.04) { if (dir > 0) rev++; dir = -1; lo = v; }
-    else if (dir <= 0 && v > lo + 0.04) { if (dir < 0) rev++; dir = 1; hi = v; }
+    if (dir >= 0 && v < hi - 0.035) { if (dir > 0) rev++; dir = -1; lo = v; }
+    else if (dir <= 0 && v > lo + 0.035) { if (dir < 0) rev++; dir = 1; hi = v; }
     hi = Math.max(hi, v); lo = Math.min(lo, v);
   }
-  const span = Math.max(...hist.map((h) => h[1])) - Math.min(...hist.map((h) => h[1]));
-  const recent = hist.filter((h) => n - h[0] < 600), swipe = recent.length > 2 && Math.abs(recent[recent.length - 1][1] - recent[0][1]) > 0.22;
-  if (open && ((rev >= 1 && span > 0.1) || swipe)) { const w = screen === "cook" && R.steps[step].timer && tStep !== step; fire(nextStep, w ? "⏱ Timer started" : "👋 Next step"); return; }
+  const xs = hist.map((h) => h[1]), span = Math.max(...xs) - Math.min(...xs);
+  const recent = hist.filter((h) => n - h[0] < 700), swipe = recent.length > 2 && Math.abs(recent[recent.length - 1][1] - recent[0][1]) > 0.18;
+  if (openShare >= 0.5 && ((rev >= 1 && span > 0.08) || swipe)) {
+    const w = screen === "cook" && R.steps[step].timer && tStep !== step;
+    fire(nextStep, w ? "⏱ Timer started" : "👋 Next step"); return;
+  }
   if (open) {
     if (!palmSince || Math.abs(x - palmX) > 0.05) { palmSince = n; palmX = x; }
     else if (n - palmSince > 1500) fire(togglePause, paused ? "▶ Playing" : "✋ Paused");
