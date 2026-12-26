@@ -337,7 +337,17 @@ $("camOn").onclick = async () => {
     hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.45, minTrackingConfidence: 0.4 });
     hands.onResults(onHand);
     $("camMsg").textContent = "Loading hand tracking…";
-    await hands.initialize();
+    try { await hands.initialize(); }
+    catch {
+      // some phones (often iPhones) fail on the first load: wait and try once more
+      $("camMsg").textContent = "Almost there, trying again…";
+      await new Promise((r) => setTimeout(r, 1500));
+      try { hands.close?.(); } catch {}
+      hands = new Hands({ locateFile: (f) => "mp/" + f });
+      hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.45, minTrackingConfidence: 0.4 });
+      hands.onResults(onHand);
+      await hands.initialize();
+    }
     $("hint").textContent = "👋 Wave: next step · ✋ Hold palm: pause";
     loopOn = true; camWanted = true; handLoop(); startCooking();
   } catch { gestureFail(); startCooking(); }
