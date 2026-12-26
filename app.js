@@ -120,6 +120,7 @@ function showPicker(list, id, url) {
   show("pick");
 }
 function load(data) {
+  setTimeout(prepHands, 300);
   R = data; step = 0; paused = false; started = 0; tLeft = 0; tTotal = 0; tRun = false; tStep = -1;
   R.flags = R.flags || [];
   drawFlags();
@@ -347,7 +348,7 @@ const flash = (msg) => {
 };
 function stopCam() { loopOn = false; camWanted = false; stream?.getTracks().forEach((t) => t.stop()); stream = null; document.body.classList.remove("live"); $("hint").textContent = "Touch the buttons to move between steps"; }
 $("camOn").onclick = async () => {
-  initAudio(); $("camMsg").textContent = "Starting camera…";
+  initAudio(); prepHands(); $("camMsg").textContent = "Starting camera…";
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 } }, audio: false }); }
   catch { $("camMsg").textContent = "The camera isn't available. Allow camera access in Chrome, or use touch."; return; }
   const v = $("cam"); v.srcObject = stream; await v.play().catch(() => {});
@@ -355,25 +356,27 @@ $("camOn").onclick = async () => {
   try { await navigator.wakeLock?.request("screen"); } catch {}
   if (!window.Hands) { gestureFail(); startCooking(); return; }
   try {
-    hands = new Hands({ locateFile: (f) => "mp/" + f });
-    hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.45, minTrackingConfidence: 0.4 });
-    hands.onResults(onHand);
-    $("camMsg").textContent = "Loading hand tracking…";
-    try { await hands.initialize(); }
-    catch {
-      // some phones (often iPhones) fail on the first load: wait and try once more
-      $("camMsg").textContent = "Almost there, trying again…";
-      await new Promise((r) => setTimeout(r, 1500));
-      try { hands.close?.(); } catch {}
-      hands = new Hands({ locateFile: (f) => "mp/" + f });
-      hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.45, minTrackingConfidence: 0.4 });
-      hands.onResults(onHand);
-      await hands.initialize();
-    }
+    $("camMsg").textContent = "Getting hand tracking ready…";
+    hands = await prepHands();
+    if (!hands) throw new Error("no hands");
     $("hint").textContent = "👋 Wave: next step · ✋ Hold palm: pause";
     loopOn = true; camWanted = true; handLoop(); startCooking();
   } catch { gestureFail(); startCooking(); }
 };
+let handsReady = null;
+function prepHands() {
+  if (handsReady || !window.Hands) return handsReady;
+  const make = () => { const h = new Hands({ locateFile: (f) => "mp/" + f }); h.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.45, minTrackingConfidence: 0.4 }); h.onResults(onHand); return h; };
+  handsReady = (async () => {
+    try { const h = make(); await h.initialize(); return h; }
+    catch {
+      await new Promise((r) => setTimeout(r, 1500));   // some phones (often iPhones) fail on the first try
+      const h = make(); await h.initialize(); return h;
+    }
+  })();
+  handsReady.catch(() => { handsReady = null; });
+  return handsReady;
+}
 let camWanted = false;
 async function resumeCam() {
   if (!camWanted || document.hidden) return;
