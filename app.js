@@ -377,14 +377,19 @@ $("camOn").onclick = async () => {
 let camWanted = false;
 async function resumeCam() {
   if (!camWanted || document.hidden) return;
-  if (stream && stream.getVideoTracks().some((t) => t.readyState === "live" && !t.muted)) return;
+  const restartHands = () => { busy = false; if (hands && !loopOn) { loopOn = true; handLoop(); } };
+  if (stream && stream.getVideoTracks().some((t) => t.readyState === "live" && !t.muted)) {
+    $("cam").play().catch(() => {});   // camera still on: just wake the preview and the hand tracking
+    restartHands();
+    return;
+  }
   stream?.getTracks().forEach((t) => t.stop());
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 } }, audio: false });
     const v = $("cam"); v.srcObject = stream; await v.play().catch(() => {});
     document.body.classList.add("live");
     try { await navigator.wakeLock?.request("screen"); } catch {}
-    if (hands && !loopOn) { loopOn = true; handLoop(); }
+    restartHands();
     flash("📷 Camera back on");
   } catch { $("hint").textContent = "Camera stopped. Tap here to turn it back on."; $("hint").onclick = () => resumeCam(); }
 }
@@ -394,11 +399,12 @@ document.addEventListener("visibilitychange", () => {
   setTimeout(resumeCam, 400);
 });
 const gestureFail = () => ($("hint").textContent = "Hand tracking couldn't start on this phone. Use the buttons.");
-async function handLoop() {
-  if (!loopOn) return;
+let loopGen = 0;
+async function handLoop(gen = ++loopGen) {
+  if (!loopOn || gen !== loopGen) return;
   const v = $("cam");
   if (!busy && v.readyState >= 2) { busy = true; try { await hands.send({ image: v }); } catch {} busy = false; }
-  setTimeout(handLoop, 66);
+  setTimeout(() => handLoop(gen), 66);
 }
 const fire = (f, msg) => { const n = Date.now(); if (n - lastFire < 1500) return; lastFire = n; hist.length = 0; palmSince = 0; f(); flash(msg); };
 function onHand(r) {
