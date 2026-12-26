@@ -25,7 +25,8 @@ Watch and listen to the whole video. Return ONLY JSON with this shape:
 }
 If the video shows MORE THAN ONE separate dish, return {"recipes": [ ...one object with the shape above for each dish... ]} instead, in the order they appear, each with only its own ingredients, steps and timestamps.
 Rules:
-- 5 to 12 steps per dish. Each step is one action a cook does at the stove or counter.
+- 5 to 14 steps per dish. Each step is one action a cook does at the stove or counter.
+- A step may list at most 6 ingredients. If more go in at once (for example a marinade), split it into two steps, such as "Add the whole spices" and "Add the powders and yogurt", so each step fits on one phone screen.
 - Skip intros, chit-chat, ads, product plugs and tasting at the end.
 - Use amounts exactly as said or shown on screen. Never invent amounts. Only list things that go into the food. For things that never need an exact amount (water for rinsing or soaking, oil for greasing, salt "to taste") write "as needed". Write "not given" only when an amount matters but the video never says it.
 - Add a flag for every amount that is not given, unclear, or differs from the description.
