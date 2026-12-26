@@ -359,7 +359,7 @@ $("camOn").onclick = async () => {
     $("camMsg").textContent = "Getting hand tracking ready…";
     hands = await prepHands();
     if (!hands) throw new Error("no hands");
-    $("hint").textContent = "👋 Wave: next step · ✋ Hold palm: pause";
+    $("hint").textContent = "👋 Wave: next · ✌️ Two fingers: back · ✋ Palm: pause";
     loopOn = true; camWanted = true; handLoop(); startCooking();
   } catch { gestureFail(); startCooking(); }
 };
@@ -410,7 +410,7 @@ async function handLoop(gen = ++loopGen) {
   setTimeout(() => handLoop(gen), 66);
 }
 const fire = (f, msg) => { const n = Date.now(); if (n - lastFire < 1500) return; lastFire = n; hist.length = 0; palmSince = 0; f(); flash(msg); };
-let lastSeen = 0;
+let lastSeen = 0, peaceSince = 0, peaceX = 0;
 function onHand(r) {
   const n = Date.now(), lm = r.multiHandLandmarks?.[0];
   $("cam").classList.toggle("seen", !!lm);
@@ -421,8 +421,10 @@ function onHand(r) {
   }
   lastSeen = n;
   const d = (a, b) => Math.hypot(lm[a].x - lm[b].x, lm[a].y - lm[b].y);
-  const ext = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([t, p]) => d(t, 0) > d(p, 0) * 1.1).length;
+  const up = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([t, p]) => d(t, 0) > d(p, 0) * 1.1);
+  const ext = up.filter(Boolean).length;
   const open = ext >= 3;
+  const peace = up[0] && up[1] && !up[2] && !up[3];
   const x = lm[9].x;
   hist.push([n, x, open]); while (hist.length && n - hist[0][0] > 1500) hist.shift();
   const openShare = hist.filter((h) => h[2]).length / hist.length;
@@ -435,10 +437,16 @@ function onHand(r) {
   }
   const xs = hist.map((h) => h[1]), span = Math.max(...xs) - Math.min(...xs);
   const recent = hist.filter((h) => n - h[0] < 700), swipe = recent.length > 2 && Math.abs(recent[recent.length - 1][1] - recent[0][1]) > 0.18;
-  if (openShare >= 0.5 && ((rev >= 1 && span > 0.08) || swipe)) {
+  if (!peace && openShare >= 0.5 && ((rev >= 1 && span > 0.08) || swipe)) {
     const w = screen === "cook" && R.steps[step].timer && tStep !== step;
     fire(nextStep, w ? "⏱ Timer started" : "👋 Next step"); return;
   }
+  if (peace) {
+    // two fingers held still for about a second: go back one step
+    if (!peaceSince || Math.abs(x - peaceX) > 0.05) { peaceSince = n; peaceX = x; }
+    else if (n - peaceSince > 900) { fire(prevStep, "✌️ Back"); peaceSince = 0; }
+    palmSince = 0; return;
+  } else peaceSince = 0;
   if (open) {
     if (!palmSince || Math.abs(x - palmX) > 0.05) { palmSince = n; palmX = x; }
     else if (n - palmSince > 1500) fire(togglePause, paused ? "▶ Playing" : "✋ Paused");
