@@ -202,7 +202,7 @@ function playStep(s) {
     $("ytwrap").innerHTML = '<div id="yt"></div>';
     player = new YT.Player("yt", {
       videoId: R.videoId,
-      playerVars: { start: Math.floor(s.start), end: Math.ceil(s.end), mute: 1, playsinline: 1, controls: 0, rel: 0, modestbranding: 1, disablekb: 1, origin: location.origin },
+      playerVars: { start: Math.floor(s.start), mute: 1, playsinline: 1, controls: 0, rel: 0, modestbranding: 1, disablekb: 1, origin: location.origin },
       events: {
         onReady: (e) => { e.target.mute(); const cur = R.steps[step]; e.target.seekTo(cur.start, true); if (!paused) e.target.playVideo(); watchLoop(); },
         onStateChange: (e) => { if (e.data === 0) loopBack(); },
@@ -210,8 +210,13 @@ function playStep(s) {
       },
     });
   } else {
-    player.loadVideoById({ videoId: R.videoId, startSeconds: s.start, endSeconds: s.end }); player.mute();
-    if (paused) setTimeout(() => player.pauseVideo(), 300);
+    // same video: jump to this step's time instead of reloading (no YouTube overlay flash)
+    try {
+      player.mute(); player.seekTo(s.start, true);
+      if (paused) player.pauseVideo(); else player.playVideo();
+    } catch {
+      player.loadVideoById({ videoId: R.videoId, startSeconds: s.start, endSeconds: s.end }); player.mute();
+    }
     watchLoop();
   }
 }
